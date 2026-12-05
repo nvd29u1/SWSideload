@@ -41,6 +41,7 @@ jobs:
           fi
           test -n "$F" && test -f "$F"
           echo "Patching $F"
+          chmod +w "$F"  # SPM checkouts are read-only
           python3 - "$F" <<'PYEOF'
           import sys
           p = sys.argv[1]
