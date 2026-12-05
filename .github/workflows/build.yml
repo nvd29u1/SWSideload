@@ -30,13 +30,14 @@ jobs:
         run: xcodegen generate
 
       - name: Resolve Swift packages
-        run: xcodebuild -resolvePackageDependencies -project SWSideload.xcodeproj -scheme SWSideload
+        run: xcodebuild -resolvePackageDependencies -project SWSideload.xcodeproj -scheme SWSideload -derivedDataPath .derived
 
       - name: Patch ghost-code for Xcode 26 CryptoKit (build fix only, no app change)
         run: |
           set -euo pipefail
-          F=.derived/SourcePackages/checkouts/ghost-code/Sources/GhostCode/CodeSigning/CryptoHelpers.swift
-          test -f "$F"
+          F=$(find .derived ~/Library/Developer/Xcode/DerivedData -path '*checkouts/ghost-code/Sources/GhostCode/CodeSigning/CryptoHelpers.swift' 2>/dev/null | head -n 1)
+          test -n "$F" && test -f "$F"
+          echo "Patching $F"
           python3 - "$F" <<'PYEOF'
           import sys
           p = sys.argv[1]
