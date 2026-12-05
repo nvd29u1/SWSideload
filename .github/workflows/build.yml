@@ -13,7 +13,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Select Xcode 26 (ghost-code needs CryptoKit bufferPointer APIs)
+      - name: Select Xcode 26 (latest available)
         run: |
           ls /Applications | grep -i xcode
           XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
@@ -31,6 +31,27 @@ jobs:
 
       - name: Resolve Swift packages
         run: xcodebuild -resolvePackageDependencies -project SWSideload.xcodeproj -scheme SWSideload
+
+      - name: Patch ghost-code for Xcode 26 CryptoKit (build fix only, no app change)
+        run: |
+          set -euo pipefail
+          F=.derived/SourcePackages/checkouts/ghost-code/Sources/GhostCode/CodeSigning/CryptoHelpers.swift
+          test -f "$F"
+          python3 - "$F" <<'PYEOF'
+          import sys
+          p = sys.argv[1]
+          s = open(p).read()
+          a = "CryptoKit.SHA256.hash(bufferPointer: buffer)"
+          b = "CryptoKit.SHA256.hash(data: Data(buffer))"
+          c = "Insecure.SHA1.hash(bufferPointer: buffer)"
+          d = "Insecure.SHA1.hash(data: Data(buffer))"
+          assert a in s and c in s, "expected ghost-code patterns not found"
+          s = s.replace(a, b).replace(c, d)
+          assert "hash(bufferPointer:" not in s
+          open(p, "w").write(s)
+          print("ghost-code CryptoHelpers patched")
+          PYEOF
+          grep -n "hash(data: Data(buffer))" "$F"
 
       - name: Build SWSideload.app (iOS Release)
         run: |
