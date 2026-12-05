@@ -35,19 +35,39 @@ jobs:
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=NO
 
-      - name: Package unsigned IPA
+      - name: Fake-sign for TrollStore (ldid)
+        run: |
+          set -euo pipefail
+          brew install ldid
+          APP_PATH=$(find .derived/Build/Products/Release-iphoneos -maxdepth 2 -name 'SWSideload.app' | head -n 1)
+          test -n "$APP_PATH"
+          echo "Signing $APP_PATH"
+          # Sign any embedded dynamic libraries/frameworks first (no entitlements)
+          find "$APP_PATH" -type f -name '*.dylib' -print0 | while IFS= read -r -d '' f; do ldid -S "$f" || true; done
+          for d in $(find "$APP_PATH" -type d -name '*.framework'); do
+            BIN="$d/$(basename "$d" .framework)"
+            [ -f "$BIN" ] && ldid -S "$BIN" || true
+          done
+          # Main binary with the strong entitlements from Packaging/App.entitlements
+          ldid -S"Packaging/App.entitlements" "$APP_PATH/SWSideload"
+          echo "--- entitlements in binary ---"
+          ldid -e "$APP_PATH/SWSideload"
+          echo "--- codesign info ---"
+          codesign -dv "$APP_PATH" || true
+
+      - name: Package IPA
         run: |
           set -euo pipefail
           mkdir -p dist/Payload
           APP_PATH=$(find .derived/Build/Products/Release-iphoneos -maxdepth 2 -name 'SWSideload.app' | head -n 1)
           test -n "$APP_PATH"
           cp -R "$APP_PATH" dist/Payload/SWSideload.app
-          cd dist && zip -qry SWSideload-unsigned.ipa Payload
+          cd dist && zip -qry SWSideload.ipa Payload
           rm -rf Payload
-          ls -lh SWSideload-unsigned.ipa
+          ls -lh SWSideload.ipa
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: SWSideload-ipa
-          path: dist/SWSideload-unsigned.ipa
+          path: dist/SWSideload.ipa
